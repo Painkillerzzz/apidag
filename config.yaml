@@ -1,0 +1,28 @@
+# config.yaml
+models:
+  gemini-2.5-pro:
+    provider: gemini      # API提供商：openai 或 gemini
+    type: text
+    rpm: 1000             # Requests per minute
+    tpm: 5000000          # Tokens per minute
+    rpd: 50000            # Requests per day
+    batch_tokens: 500000000
+    api_key: ${GEMINI_PRO_KEY}
+
+  gemini-2.5-flash-image:
+    provider: gemini
+    type: image
+    rpm: 2000
+    tpm: 3000000
+    rpd: 100000
+    batch_tokens: 400000000
+    api_key: ${GEMINI_FLASH_KEY}
+
+runtime:
+  max_concurrency: 1000
+  retry:
+    max_attempts: 3
+    backoff_seconds: 2
+  logging:
+    level: INFO
+    file: logs/runtime.log

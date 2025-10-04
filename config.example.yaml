@@ -1,0 +1,62 @@
+# config.yaml - API客户端配置示例
+# 支持 OpenAI 和 Google Gemini 两种API提供商
+
+models:
+  # OpenAI GPT-4 模型
+  gpt-4:
+    provider: openai          # 指定使用OpenAI客户端
+    type: text
+    rpm: 500                  # Requests per minute
+    tpm: 150000               # Tokens per minute
+    rpd: 10000                # Requests per day
+    batch_tokens: 10000000
+    api_key: ${OPENAI_API_KEY}  # 从环境变量读取
+    temperature: 0.7
+    max_tokens: 2000
+
+  # OpenAI GPT-3.5 模型
+  gpt-3.5-turbo:
+    provider: openai
+    type: text
+    rpm: 3500
+    tpm: 350000
+    rpd: 10000
+    batch_tokens: 20000000
+    api_key: ${OPENAI_API_KEY}
+    temperature: 0.7
+    max_tokens: 1500
+
+  # Google Gemini Pro 模型
+  gemini-2.5-pro:
+    provider: gemini          # 指定使用Gemini客户端
+    type: text
+    rpm: 1000
+    tpm: 5000000
+    rpd: 50000
+    batch_tokens: 500000000
+    api_key: ${GEMINI_PRO_KEY}
+    temperature: 0.7
+    max_tokens: 1000
+    top_p: 0.95
+    top_k: 40
+
+  # Google Gemini Flash 图像模型
+  gemini-2.5-flash-image:
+    provider: gemini
+    type: image
+    rpm: 2000
+    tpm: 3000000
+    rpd: 100000
+    batch_tokens: 400000000
+    api_key: ${GEMINI_FLASH_KEY}
+    temperature: 0.8
+    max_tokens: 500
+
+runtime:
+  max_concurrency: 100
+  retry:
+    max_attempts: 3
+    backoff_seconds: 2
+  logging:
+    level: INFO
+    file: logs/runtime.log

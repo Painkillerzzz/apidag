@@ -1,0 +1,125 @@
+# 简单文本生成Pipeline示例 - 带保存功能
+name: simple_text_generation_with_save
+description: 批量生成文章并保存到文件 - 演示保存功能
+output_dir: "outputs/articles"  # 全局输出目录
+
+params:
+  num_groups: 1         # 批量生成5篇文章
+  topic: "人工智能"    # 主题
+
+steps:
+  # 步骤1：生成文章大纲
+  - id: generate_outline
+    model: gemini-2.5-pro
+    description: "根据主题生成文章大纲"
+    prompt: |
+      请为主题"{topic}"撰写一篇文章的大纲。
+      
+      要求：
+      - 包含引言、3个主要章节、结论
+      - 每个章节有2-3个要点
+      
+      请以JSON格式输出：
+      {{
+        "title": "文章标题",
+        "outline": [
+          {{"section": "章节名", "points": ["要点1", "要点2"]}},
+          ...
+        ]
+      }}
+    inputs:
+      topic: "{topic}"
+    outputs:
+      title: $.title
+      outline: $.outline
+    # 保存配置：保存大纲为JSON
+    save:
+      enabled: true
+      path: "outlines/outline_{group_id}.json"
+      format: "json"
+      fields: ["title", "outline"]
+
+  # 步骤2：根据大纲生成完整文章
+  - id: generate_article
+    model: gemini-2.5-pro
+    description: "根据大纲生成完整文章"
+    depends_on: [generate_outline]
+    prompt: |
+      请根据以下大纲撰写一篇完整的文章。
+      
+      标题：{title}
+      大纲：{outline}
+      
+      要求：
+      - 每个章节800-1000字
+      - 语言流畅，逻辑清晰
+      - 专业且易懂
+      
+      请以纯文本格式输出完整文章。
+    inputs_from:
+      title: generate_outline.title
+      outline: generate_outline.outline
+    outputs:
+      article: $.content
+    # 保存配置：保存文章为Markdown，只保存article字段
+    save:
+      enabled: true
+      path: "articles/article_{group_id}.md"
+      format: "markdown"
+      fields: ["article"]  # 只保存文章内容
+
+  # 步骤3：生成文章摘要
+  - id: generate_summary
+    model: gemini-2.5-pro
+    description: "为文章生成摘要"
+    depends_on: [generate_article]
+    prompt: |
+      请为以下文章撰写一个200字的摘要：
+      
+      标题：{title}
+      
+      文章内容：
+      {article}
+      
+      摘要要求：
+      - 准确概括文章核心内容
+      - 200字以内
+      - 吸引读者
+    inputs_from:
+      title: generate_outline.title
+      article: generate_article.article
+    outputs:
+      summary: $.content
+    # 保存配置：保存摘要为TXT
+    save:
+      enabled: true
+      path: "summaries/summary_{group_id}.txt"
+      format: "txt"
+      fields: ["summary"]
+
+  # 步骤4：生成完整报告（包含标题、摘要、文章）
+  - id: generate_report
+    model: gemini-2.5-pro
+    description: "整合成完整报告"
+    depends_on: [generate_outline, generate_article, generate_summary]
+    prompt: |
+      请将以下内容整合成一个完整的报告格式：
+      
+      标题：{title}
+      摘要：{summary}
+      正文：{article}
+      
+      要求：以Markdown格式输出，包含标题、摘要部分、正文部分。
+    inputs_from:
+      title: generate_outline.title
+      summary: generate_summary.summary
+      article: generate_article.article
+    outputs:
+      report: $.content
+    # 保存配置：保存完整报告，使用时间戳
+    save:
+      enabled: true
+      path: "reports/report_{group_id}_{timestamp}.md"
+      format: "markdown"
+      fields: ["report"]
+

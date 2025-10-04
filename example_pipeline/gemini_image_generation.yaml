@@ -1,0 +1,121 @@
+# Gemini 图片生成 Pipeline 示例
+name: gemini_image_generation
+description: 使用 Gemini 图片模型生成图片并自动保存
+output_dir: "outputs/generated_images"
+
+params:
+  num_groups: 3  # 生成3张图片
+  theme: "自然风景"
+
+steps:
+  # 步骤1：生成图片描述提示词
+  - id: create_prompt
+    model: gemini-2.5-pro
+    description: "生成英文图片提示词"
+    prompt: |
+      为主题"{theme}"生成一个详细的图片生成提示词。
+      
+      要求：
+      - 英文提示词，适合AI图片生成
+      - 包含画面描述、风格、色彩
+      - 返回JSON格式
+      
+      JSON:
+      {{
+        "prompt": "详细英文提示词",
+        "style": "艺术风格",
+        "description": "中文描述"
+      }}
+    inputs:
+      theme: "{theme}"
+    outputs:
+      prompt: $.prompt
+      style: $.style
+      description: $.description
+    save:
+      path: "prompts/prompt_{group_id}.json"
+      format: "json"
+
+  # 步骤2：使用Gemini图片模型生成图片
+  - id: generate_image
+    model: gemini-2.5-flash-image  # 注意：实际使用时应该用 gemini-2.5-flash-image 等图片模型
+    description: "调用Gemini图片模型生成图片"
+    depends_on: [create_prompt]
+    prompt: |
+      {prompt}
+      
+      请生成一张图片。
+    inputs_from:
+      prompt: create_prompt.prompt
+    outputs:
+      image: $.image          # Gemini返回的inline_data.data（二进制）
+      description: $.content  # 可能的文本描述
+    # 保存生成的图片
+    save:
+      format: "image"
+      image_field: "image"       # 对应输出中的image字段
+      image_format: "png"
+      path: "images/generated_{group_id}.png"
+
+  # 步骤3：保存图片元数据
+  - id: save_metadata
+    model: gemini-2.0-flash-exp
+    description: "保存图片元数据"
+    depends_on: [create_prompt, generate_image]
+    prompt: |
+      创建元数据JSON：
+      {{
+        "group_id": {group_id},
+        "prompt": "{prompt}",
+        "style": "{style}",
+        "description": "{description}",
+        "image_file": "images/generated_{group_id}.png",
+        "timestamp": "当前时间"
+      }}
+      
+      返回这个JSON。
+    inputs:
+      group_id: "{group_id}"
+    inputs_from:
+      prompt: create_prompt.prompt
+      style: create_prompt.style
+      description: create_prompt.description
+    outputs:
+      metadata: $.content
+    save:
+      path: "metadata/meta_{group_id}.json"
+      format: "json"
+
+
+# ==========================================
+# 实际使用说明
+# ==========================================
+# 
+# 1. 配置文件 (config.yaml) 中添加图片模型：
+#
+# models:
+#   gemini-2.5-flash-image:
+#     provider: gemini
+#     type: image
+#     api_key: ${GEMINI_API_KEY}
+#     temperature: 0.7
+#     max_tokens: 1000
+#
+# 2. 在步骤中使用图片模型：
+#    model: gemini-2.5-flash-image
+#
+# 3. Gemini 图片模型会返回：
+#    - response.candidates[0].content.parts 中包含：
+#      - part.text: 文本描述
+#      - part.inline_data.data: 图片二进制数据 (bytes)
+#
+# 4. 输出配置：
+#    outputs:
+#      image: $.image  # 客户端会自动提取inline_data
+#
+# 5. 保存配置：
+#    save:
+#      format: "image"
+#      image_field: "image"
+#      image_format: "png"  # 或jpg, webp等
+

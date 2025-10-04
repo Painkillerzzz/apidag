@@ -1,0 +1,99 @@
+# 图片分析 Pipeline 示例
+# 展示如何将图片作为输入传递给 API
+name: image_analysis
+description: 分析图片内容并生成描述
+output_dir: "outputs/image_analysis"
+
+params:
+  num_groups: 1
+
+steps:
+  # 步骤1：从文件路径读取并分析图片
+  - id: analyze_from_file
+    model: gemini-2.5-pro  # 或 gpt-4-vision-preview
+    description: "从文件路径读取图片并分析"
+    # 使用 image_path 从文件读取图片
+    image_path: "/workspace/apidag/outputs/generated_images/images/generated_0.png"
+    prompt: |
+      请详细描述这张图片的内容，包括：
+      1. 主要对象和场景
+      2. 颜色和构图
+      3. 可能的情感或氛围
+      4. 任何值得注意的细节
+    outputs:
+      description: $.content
+    save:
+      enabled: true
+      path: "descriptions/from_file_{group_id}.txt"
+      format: "txt"
+      fields: ["description"]
+
+  # 步骤2：生成图片
+  - id: generate_image
+    model: gemini-2.5-flash-image
+    description: "生成一张图片"
+    prompt: |
+      创建一张关于未来城市的图片：
+      - 充满科技感的摩天大楼
+      - 飞行汽车在空中穿梭
+      - 霓虹灯光效果
+      - 赛博朋克风格
+    outputs:
+      generated_image: $.image
+    save:
+      path: "generated/generated_{group_id}.png"
+      image_format: "png"
+      format: "image"
+      image_field: "image"
+
+  # 步骤3：使用生成的图片作为输入进行分析
+  - id: analyze_generated
+    model: gemini-2.5-pro
+    description: "分析刚刚生成的图片"
+    depends_on: [generate_image]
+    # 使用 image_input 从前一步的输出中获取图片
+    image_input: "generated_image"
+    prompt: |
+      请分析这张图片，并提供：
+      1. 详细的视觉描述
+      2. 艺术风格评价
+      3. 构图和色彩分析
+      4. 改进建议
+      
+      请以专业摄影师的角度进行评价。
+    inputs_from:
+      generated_image: generate_image.generated_image
+    outputs:
+      analysis: $.content
+    save:
+      path: "analysis/analysis_{group_id}.md"
+      format: "markdown"
+      fields: ["analysis"]
+
+  # 步骤4：基于分析结果优化提示词
+  - id: improve_prompt
+    model: gemini-2.5-pro
+    description: "基于分析结果改进提示词"
+    depends_on: [analyze_generated]
+    prompt: |
+      根据以下图片分析结果，生成一个改进的图片生成提示词：
+      
+      原始提示词：
+      创建一张关于未来城市的图片：
+      - 充满科技感的摩天大楼
+      - 飞行汽车在空中穿梭
+      - 霓虹灯光效果
+      - 赛博朋克风格
+      
+      分析结果：
+      {analysis}
+      
+      请提供一个更详细、更具体的改进提示词，以生成更高质量的图片。
+    inputs_from:
+      analysis: analyze_generated.analysis
+    outputs:
+      improved_prompt: $.content
+    save:
+      path: "prompts/improved_{group_id}.txt"
+      format: "txt"
+      fields: ["improved_prompt"]

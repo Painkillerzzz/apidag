@@ -1,0 +1,93 @@
+# 漫画生成Pipeline示例
+name: comic_generation
+description: Generate n-frame comics using gemini models
+
+# 全局参数
+params:
+  num_frames: 4        # 每组漫画的格子数
+  num_groups: 3        # 批量生成3组漫画（演示用）
+  style: "治愈系"      # 漫画风格
+  theme: "日常生活"    # 主题
+
+# Pipeline步骤定义
+steps:
+  # 步骤1：使用gemini-2.5-pro生成剧情
+  - id: generate_script
+    model: gemini-2.5-pro
+    description: "生成漫画剧情、画风和角色描述"
+    prompt: |
+      请为一个{num_frames}格漫画生成剧情大纲。
+      
+      要求：
+      - 主题：{theme}
+      - 风格：{style}
+      - 创作不超过2个主要角色
+      - 每格描述一个连贯的小情节
+      
+      请以JSON格式输出：
+      {{
+        "frames": ["第1格剧情描述", "第2格剧情描述", ...],
+        "style": "画风详细描述",
+        "main_characters": [
+          {{"name": "角色名", "description": "外观特征描述"}},
+          ...
+        ]
+      }}
+    inputs:
+      num_frames: "{num_frames}"
+      theme: "{theme}"
+      style: "{style}"
+    outputs:
+      frames: $.frames
+      style: $.style
+      main_characters: $.main_characters
+
+  # 步骤2：使用gemini-2.5-flash-image生成角色肖像
+  - id: generate_character_portraits
+    model: gemini-2.5-flash-image
+    description: "为主要角色生成肖像图"
+    depends_on: [generate_script]
+    prompt: |
+      请根据以下描述绘制角色肖像图。
+      
+      画风：{style}
+      
+      角色信息：
+      {main_characters}
+      
+      要求：
+      - 每个角色独立的全身肖像
+      - 白色背景
+      - 风格统一
+    inputs_from:
+      style: generate_script.style
+      main_characters: generate_script.main_characters
+    outputs:
+      character_images: $.images
+
+  # 步骤3：并行生成每个格子的图片
+  - id: generate_frames
+    model: gemini-2.5-flash-image
+    description: "并行生成每个格子的漫画图片"
+    depends_on: [generate_script, generate_character_portraits]
+    parallel_for: generate_script.frames  # 对每个frame并行执行
+    prompt: |
+      请根据以下信息绘制漫画的一格：
+      
+      格子序号：{index}
+      剧情内容：{item}
+      画风：{style}
+      
+      参考角色肖像：
+      {character_images}
+      
+      要求：
+      - 符合剧情描述
+      - 画风保持一致
+      - 角色外观与肖像一致
+    inputs_from:
+      style: generate_script.style
+      character_images: generate_character_portraits.character_images
+    outputs:
+      frame_image: $.image
+      frame_index: $.index
